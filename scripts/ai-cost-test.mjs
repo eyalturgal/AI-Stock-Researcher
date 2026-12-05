@@ -26,12 +26,20 @@
 //   --no-fetch                  the brief uses web search only, without reading pages. Needed in
 //                               Claude's cloud workspace: Anthropic refuses the page-reading tool
 //                               for requests from a workspace whose internet access is limited
-//   --max-searches 3            how many web searches a brief may make
+//   --max-searches 5            how many web searches a brief may make
 //   --save-raw                  also keep the API's full answer, to see what happened
 //   --max-dollars 3             stop once the estimated spend passes this
 //
 // Results add up across runs (one piece at a time, for example): running a
 // piece and model again replaces its earlier result.
+//
+// Lessons from the first test (2026-12-05), built in here:
+//   - Searches and page reads are direct calls. With the newer tools' default,
+//     the model runs them from a small program of its own, and when that
+//     program went past the cap, every result was lost.
+//   - The brief also gets the company's later filings of the same kind, so
+//     official facts come from the source instead of depending on search.
+//   - If a search turn brings back no results at all, it is tried once more.
 //
 // The API key comes from the RESEARCH_AI_KEY setting (or .env.local on a
 // computer of your own). It has its own name, not the usual
@@ -95,7 +103,7 @@ const sourcesOnly = args.includes("--sources-only");
 const countOnly = args.includes("--count-only");
 const noFetch = args.includes("--no-fetch");
 const saveRaw = args.includes("--save-raw");
-const maxSearches = Number(option("max-searches", "3"));
+const maxSearches = Number(option("max-searches", "5"));
 const maxDollars = Number(option("max-dollars", "3"));
 const modelKeys = option("models", "haiku,sonnet,opus").split(",");
 const pieceKeys = option("pieces", "earnings,brief").split(",");
@@ -132,12 +140,12 @@ async function secFetch(url) {
 }
 
 // The first `limit` press releases and similar attachments of one filing,
-// as plain text.
-async function filingDocuments(filing, limit) {
+// as plain text. A filing without one stops the script only when it is required.
+async function filingDocuments(filing, limit, required = true) {
   const folder = filingFolder(stockConfig.cik, filing.accession);
   const index = await secFetch(`${folder}/${filing.accession}-index.htm`);
   const refs = parseAttachmentTable(index).slice(0, limit);
-  if (refs.length === 0) stop(`Filing ${filing.accession} has no press release attached.`);
+  if (refs.length === 0 && required) stop(`Filing ${filing.accession} has no press release attached.`);
   const documents = [];
   for (const ref of refs) {
     const url = `${folder}/${ref.document}`;
@@ -212,18 +220,31 @@ ${asPromptText(documents)}`,
     label: "News brief",
     maxTokens: 32000,
     tools: [
-      { type: "web_search_20260209", name: "web_search", max_uses: maxSearches },
-      ...(noFetch ? [] : [{ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 }]),
+      { type: "web_search_20260209", name: "web_search", max_uses: maxSearches, allowed_callers: ["direct"] },
+      ...(noFetch
+        ? []
+        : [{ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3, max_content_tokens: 8000, allowed_callers: ["direct"] }]),
     ],
     async prompt() {
       const filing = findFiling(eventAccession);
       const documents = await filingDocuments(filing, 1);
+      // Later filings of the same kind: they share an SEC item number with the
+      // event's filing (9.01, which only lists the attachments, does not count).
+      // Oldest first, at most three.
+      const kinds = filing.items.split(",").filter((item) => item && item !== "9.01");
+      const later = filings
+        .filter((f) => f.date > filing.date && f.form === filing.form && f.items.split(",").some((item) => kinds.includes(item)))
+        .reverse()
+        .slice(0, 3);
+      for (const f of later) {
+        for (const doc of await filingDocuments(f, 1, false)) documents.push({ ...doc, title: `${doc.title} (filed ${f.date})` });
+      }
       return {
         filing,
         documents,
         text: `Write a news brief on this event about ${company}. Cover everything known up to today, including anything that happened after the first announcement.
 
-The official starting point is the press release below, attached to the company's filing with the SEC of ${filing.date}.
+The official sources are the press releases below, attached to the company's filings with the SEC. The first one starts the story (filed ${filing.date}). Any after it are later filings about the same kind of matter. All of them are official.
 
 Your training data ends well before today's date. People's roles, company plans and anything "latest" may have changed since then, so search before you state them, even when you feel sure.
 
@@ -277,6 +298,11 @@ const client = sourcesOnly ? null : new Anthropic({ apiKey: process.env.RESEARCH
 
 // The search tools without "dynamic filtering" (the model filtering results
 // with code before reading them). Used only if a model turns the newer ones down.
+// Did any search in this answer bring back results?
+function gotSearchResults(content) {
+  return content.some((b) => b.type === "web_search_tool_result" && Array.isArray(b.content) && b.content.length > 0);
+}
+
 const BASIC_TOOLS = [
   { type: "web_search_20250305", name: "web_search", max_uses: maxSearches },
   ...(noFetch ? [] : [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 }]),
@@ -416,7 +442,13 @@ allRuns: for (const key of pieceKeys) {
     try {
       let result;
       try {
-        result = { ...(await run(model, PIECES[key], prompts[key].text)), tools: PIECES[key].tools ? `dynamic filtering${PAGES_NOTE}` : "none" };
+        result = { ...(await run(model, PIECES[key], prompts[key].text)), tools: PIECES[key].tools ? `direct${PAGES_NOTE}` : "none" };
+        if (PIECES[key].tools && !gotSearchResults(result.content)) {
+          // Nothing came back from search. Try once more, and count both tries' cost.
+          process.stdout.write("(no search results came back; trying once more) ");
+          const again = await run(model, PIECES[key], prompts[key].text);
+          result = { ...again, calls: [...result.calls, ...again.calls], seconds: result.seconds + again.seconds, tools: `${result.tools}, retried` };
+        }
       } catch (error) {
         // If a model turns the newer search tools down, try once with the basic ones.
         if (!(PIECES[key].tools && error instanceof Anthropic.BadRequestError && /web_(search|fetch)|allowed_callers/i.test(error.message))) throw error;
