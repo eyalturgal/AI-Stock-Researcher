@@ -23,7 +23,15 @@
 //   --pieces earnings,brief     which pieces to run (default: both)
 //   --sources-only              only download the documents and show their size (no key needed)
 //   --count-only                also count the tokens of each prompt (free)
+//   --no-fetch                  the brief uses web search only, without reading pages. Needed in
+//                               Claude's cloud workspace: Anthropic refuses the page-reading tool
+//                               for requests from a workspace whose internet access is limited
+//   --max-searches 3            how many web searches a brief may make
+//   --save-raw                  also keep the API's full answer, to see what happened
 //   --max-dollars 3             stop once the estimated spend passes this
+//
+// Results add up across runs (one piece at a time, for example): running a
+// piece and model again replaces its earlier result.
 //
 // The API key comes from the RESEARCH_AI_KEY setting (or .env.local on a
 // computer of your own). It has its own name, not the usual
@@ -35,7 +43,7 @@
 // printed here.
 
 import Anthropic from "@anthropic-ai/sdk";
-import { mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { stockConfig } from "../src/config/stock.ts";
 import { htmlToLines, parseAttachmentTable, titleFromAttachment } from "../src/lib/documents.ts";
 import { filingFolder } from "../src/lib/filings.ts";
@@ -85,6 +93,9 @@ function option(name, fallback) {
 }
 const sourcesOnly = args.includes("--sources-only");
 const countOnly = args.includes("--count-only");
+const noFetch = args.includes("--no-fetch");
+const saveRaw = args.includes("--save-raw");
+const maxSearches = Number(option("max-searches", "3"));
 const maxDollars = Number(option("max-dollars", "3"));
 const modelKeys = option("models", "haiku,sonnet,opus").split(",");
 const pieceKeys = option("pieces", "earnings,brief").split(",");
@@ -201,8 +212,8 @@ ${asPromptText(documents)}`,
     label: "News brief",
     maxTokens: 32000,
     tools: [
-      { type: "web_search_20260209", name: "web_search", max_uses: 3 },
-      { type: "web_fetch_20260209", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 },
+      { type: "web_search_20260209", name: "web_search", max_uses: maxSearches },
+      ...(noFetch ? [] : [{ type: "web_fetch_20260209", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 }]),
     ],
     async prompt() {
       const filing = findFiling(eventAccession);
@@ -216,7 +227,7 @@ The official starting point is the press release below, attached to the company'
 
 Your training data ends well before today's date. People's roles, company plans and anything "latest" may have changed since then, so search before you state them, even when you feel sure.
 
-Use web search to find news coverage and later developments, and web fetch to read the most useful articles. Prefer established news outlets.
+${noFetch ? "Use web search to find news coverage and later developments." : "Use web search to find news coverage and later developments, and web fetch to read the most useful articles."} Prefer established news outlets.
 
 Format (Markdown): a headline, a two or three sentence summary, then the sections "What happened", "What is confirmed", "What is reported", "Where sources disagree", "What is still unknown" and "Why it matters". About 500 to 800 words.
 
@@ -267,9 +278,10 @@ const client = sourcesOnly ? null : new Anthropic({ apiKey: process.env.RESEARCH
 // The search tools without "dynamic filtering" (the model filtering results
 // with code before reading them). Used only if a model turns the newer ones down.
 const BASIC_TOOLS = [
-  { type: "web_search_20250305", name: "web_search", max_uses: 3 },
-  { type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 },
+  { type: "web_search_20250305", name: "web_search", max_uses: maxSearches },
+  ...(noFetch ? [] : [{ type: "web_fetch_20250910", name: "web_fetch", max_uses: 3, max_content_tokens: 8000 }]),
 ];
+const PAGES_NOTE = noFetch ? ", no page reading" : "";
 
 // No automatic fallback to another model is set: in a test that compares
 // models it would hide which model did the work. A refusal is recorded instead.
@@ -303,8 +315,17 @@ async function run(model, piece, promptText, tools = piece.tools) {
 function writeUp(pieceKey, piece, model, result, sources) {
   const total = sumUsage(result.calls);
   const { cost, costIfLower } = priceOf(model, result.calls);
-  const text = result.content.filter((b) => b.type === "text").map((b) => b.text).join("");
-  const queries = result.content.filter((b) => b.type === "server_tool_use" && b.name === "web_search").map((b) => b.input?.query);
+  // The text blocks, with a paragraph break wherever a tool call came between two of them.
+  let text = "";
+  let previous = null;
+  for (const block of result.content) {
+    if (block.type === "text") text += (previous && previous !== "text" ? "\n\n" : "") + block.text;
+    previous = block.type;
+  }
+  // A search made from inside the model's own code may carry its input differently.
+  const queries = result.content
+    .filter((b) => b.type === "server_tool_use" && b.name === "web_search")
+    .map((b) => b.input?.query ?? JSON.stringify(b.input));
   const pages = result.content.filter((b) => b.type === "server_tool_use" && b.name === "web_fetch").map((b) => b.input?.url);
   const cited = new Map();
   for (const block of result.content) {
@@ -333,9 +354,11 @@ function writeUp(pieceKey, piece, model, result, sources) {
   ];
   if (result.message.stop_reason === "refusal") lines.push("", `Refused: ${JSON.stringify(result.message.stop_details)}`);
   writeFileSync(`${OUTPUT_DIR}/${file}`, lines.join("\n") + "\n");
+  if (saveRaw) writeFileSync(`${OUTPUT_DIR}/${pieceKey}--${model}.raw.json`, JSON.stringify(result.content, null, 2) + "\n");
   return {
     piece: pieceKey,
     model,
+    date: TODAY,
     servedBy: result.message.model,
     tools: result.tools,
     file,
@@ -393,12 +416,12 @@ allRuns: for (const key of pieceKeys) {
     try {
       let result;
       try {
-        result = { ...(await run(model, PIECES[key], prompts[key].text)), tools: PIECES[key].tools ? "dynamic filtering" : "none" };
+        result = { ...(await run(model, PIECES[key], prompts[key].text)), tools: PIECES[key].tools ? `dynamic filtering${PAGES_NOTE}` : "none" };
       } catch (error) {
         // If a model turns the newer search tools down, try once with the basic ones.
         if (!(PIECES[key].tools && error instanceof Anthropic.BadRequestError && /web_(search|fetch)|allowed_callers/i.test(error.message))) throw error;
         process.stdout.write(`(newer search tools refused: ${error.message.slice(0, 120)}; retrying with the basic ones) `);
-        result = { ...(await run(model, PIECES[key], prompts[key].text, BASIC_TOOLS)), tools: "basic" };
+        result = { ...(await run(model, PIECES[key], prompts[key].text, BASIC_TOOLS)), tools: `basic${PAGES_NOTE}` };
       }
       const row = writeUp(key, PIECES[key], model, result, prompts[key].documents);
       results.push(row);
@@ -415,26 +438,37 @@ allRuns: for (const key of pieceKeys) {
       if (error instanceof Anthropic.RateLimitError) stop(`Rate limited or over the monthly cap: ${error.message}`);
       if (!(error instanceof Anthropic.APIError || error instanceof Anthropic.APIConnectionError)) throw error;
       console.log(`failed: ${error.status ?? ""} ${error.message}`);
-      results.push({ piece: key, model, error: `${error.status ?? ""} ${error.message}`.trim() });
+      results.push({ piece: key, model, date: TODAY, error: `${error.status ?? ""} ${error.message}`.trim() });
     }
   }
 }
 
-writeFileSync(`${OUTPUT_DIR}/results.json`, JSON.stringify({ date: TODAY, effort: EFFORT, results }, null, 2) + "\n");
+// Keep the results of earlier runs, replacing any piece and model run again.
+let earlier = [];
+try {
+  earlier = JSON.parse(readFileSync(`${OUTPUT_DIR}/results.json`, "utf8")).results ?? [];
+} catch {
+  // No earlier run.
+}
+const rerun = new Set(results.map((r) => `${r.piece}|${r.model}`));
+const all = [...earlier.filter((r) => !rerun.has(`${r.piece}|${r.model}`)), ...results];
+const total = all.reduce((sum, r) => sum + (r.cost ?? 0), 0);
+
+writeFileSync(`${OUTPUT_DIR}/results.json`, JSON.stringify({ effort: EFFORT, results: all }, null, 2) + "\n");
 const table = [
   "# AI cost test results",
   "",
-  `Run on ${TODAY}, effort "${EFFORT}" on every model. Costs are estimates from the usage the API reported and Anthropic's prices of 2026-11-21. The Console's cost page has the billed amount.`,
+  `Effort "${EFFORT}" on every model. Costs are estimates from the usage the API reported and Anthropic's prices of 2026-11-21. The Console's cost page has the billed amount.`,
   "",
-  "| Piece | Model | Seconds | Read | Written (thinking) | Searches | Pages | Search tools | Cost | Output |",
-  "|---|---|---|---|---|---|---|---|---|---|",
-  ...results.map((r) =>
+  "| Piece | Model | Date | Seconds | Read | Written (thinking) | Searches | Pages | Search tools | Cost | Output |",
+  "|---|---|---|---|---|---|---|---|---|---|---|",
+  ...all.map((r) =>
     r.error
-      ? `| ${PIECES[r.piece].label} | ${r.model} | | | | | | | | failed: ${r.error} |`
-      : `| ${PIECES[r.piece].label} | ${r.model} | ${r.seconds.toFixed(0)} | ${r.input} | ${r.output} (${r.thinking}) | ${r.searches} | ${r.fetches} | ${r.tools} | $${r.cost.toFixed(4)}${r.cost !== r.costIfLower ? ` (or $${r.costIfLower.toFixed(4)})` : ""} | [${r.file}](${r.file}) |`,
+      ? `| ${PIECES[r.piece].label} | ${r.model} | ${r.date ?? ""} | | | | | | | | failed: ${r.error} |`
+      : `| ${PIECES[r.piece].label} | ${r.model} | ${r.date ?? ""} | ${r.seconds.toFixed(0)} | ${r.input} | ${r.output} (${r.thinking}) | ${r.searches} | ${r.fetches} | ${r.tools} | $${r.cost.toFixed(4)}${r.cost !== r.costIfLower ? ` (or $${r.costIfLower.toFixed(4)})` : ""} | [${r.file}](${r.file}) |`,
   ),
   "",
-  `Total estimated: $${spent.toFixed(4)}`,
+  `Total estimated: $${total.toFixed(4)}`,
 ];
 writeFileSync(`${OUTPUT_DIR}/report.md`, table.join("\n") + "\n");
-console.log(`\nTotal estimated: $${spent.toFixed(4)}. Report: ${OUTPUT_DIR}/report.md`);
+console.log(`\nThis run: $${spent.toFixed(4)}. All runs: $${total.toFixed(4)}. Report: ${OUTPUT_DIR}/report.md`);
