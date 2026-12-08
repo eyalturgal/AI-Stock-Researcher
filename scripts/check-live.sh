@@ -16,6 +16,15 @@ site="${1:?Give the site address, for example https://ai-stock-researcher-ten.ve
 site="${site%/}"
 retry_wait="${RETRY_WAIT:-300}"
 
+# When the site is private (Vercel's Deployment Protection, Phase 5.2), this
+# check gets in with the project's "Protection Bypass for Automation" secret,
+# sent as a header. Without the setting, no header is sent. The secret is
+# never printed.
+auth=()
+if [ -n "${VERCEL_BYPASS_SECRET:-}" ]; then
+  auth=(-H "x-vercel-protection-bypass: $VERCEL_BYPASS_SECRET")
+fi
+
 # Every page of the site. Add new pages here.
 pages=(/ /chart /metrics /news /news/filings /news/announcements /news/industry /news/coverage)
 headers=(content-security-policy x-frame-options x-content-type-options referrer-policy permissions-policy strict-transport-security)
@@ -24,7 +33,7 @@ check_once() {
   local problems=0 dir status page header
   dir=$(mktemp -d)
   for page in "${pages[@]}"; do
-    status=$(curl -s -m 30 -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$site$page")
+    status=$(curl -s -m 30 ${auth[@]+"${auth[@]}"} -D "$dir/headers" -o "$dir/body" -w '%{http_code}' "$site$page")
     if [ "$status" != "200" ]; then
       echo "FAIL $page answered $status"
       problems=$((problems + 1))
@@ -42,7 +51,7 @@ check_once() {
     fi
   done
   # A page that does not exist should say so, not crash.
-  status=$(curl -s -m 30 -o /dev/null -w '%{http_code}' "$site/this-page-does-not-exist")
+  status=$(curl -s -m 30 ${auth[@]+"${auth[@]}"} -o /dev/null -w '%{http_code}' "$site/this-page-does-not-exist")
   if [ "$status" != "404" ]; then
     echo "FAIL a missing page answered $status instead of 404"
     problems=$((problems + 1))

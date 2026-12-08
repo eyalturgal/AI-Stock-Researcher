@@ -33,6 +33,10 @@ jobs:
 
       - name: Check the live site
         shell: bash
+        env:
+          # The key that lets this check into the private site (Phase 5.2),
+          # a repository secret. Empty until it is added; GitHub hides it in logs.
+          VERCEL_BYPASS_SECRET: ${{ secrets.VERCEL_BYPASS_SECRET }}
         run: bash scripts/check-live.sh "$SITE" | tee check-result.txt
 
       - name: Open an issue about the failure
