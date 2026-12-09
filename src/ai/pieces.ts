@@ -64,6 +64,8 @@ const daily: PieceSpec = {
     "- Sources.",
     "",
     "A quiet day: when little happened, use the tone Quiet and write the short version, with only these sections: What's new (what little happened), What to watch next, and Sources.",
+    "",
+    "Length: about 800 to 1,200 words on a normal day, and up to 1,500 when a lot happened, not counting the Sources list. The quiet version stays under 300 words. When something has to go, cut media coverage and opinion before official news, and keep every claim's source link.",
   ].join("\n"),
 };
 

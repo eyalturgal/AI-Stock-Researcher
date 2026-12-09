@@ -98,6 +98,7 @@ Sources and figures
 - Every figure must be traceable to a source. Figures from the documents and data tables you are given come before anything read in articles.
 - Copy each figure as its source gives it, with the same units and periods. When sources give different figures for the same thing, show both, each with its source and trust label.
 - When you calculate a number yourself (a growth rate, a difference, a share of a total), write "(calculated)" right after it and say what it was calculated from.
+- Prefer established outlets and the original report. When a page repeats another outlet's reporting, link the original if you can find it, and say so when you could not.
 - Link every claim to its source on the same line, as a Markdown link: [title](address). Use the addresses given with the documents, or those of the pages you found with web search. Never make up an address.
 
 Trust labels

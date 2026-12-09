@@ -87,6 +87,17 @@ test("the prompts carry the lessons from the real cases", () => {
   }
 });
 
+// Eyal's edits after reviewing the real cases (2026-12-09): a rule on which
+// outlets to use, for every piece, and a length target for the daily brief.
+test("the prompts carry Eyal's review edits", () => {
+  for (const kind of ["daily", "earnings"] as const) {
+    const prompt = buildSystemPrompt(kind, "2026-12-09");
+    assert.ok(prompt.includes("Prefer established outlets and the original report"), `${kind}: source rule`);
+  }
+  assert.ok(buildSystemPrompt("daily", "2026-12-09").includes("800 to 1,200 words"), "daily: length target");
+  assert.ok(!buildSystemPrompt("earnings", "2026-12-09").includes("800 to 1,200 words"), "earnings: no length target");
+});
+
 test("the avoid-list catches what it must", () => {
   for (const text of [
     "Revenue rose — fast",

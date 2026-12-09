@@ -194,6 +194,9 @@ const file = `${OUTPUT_DIR}/${kind}-${label}.md`;
 const checkLinesOf = (checks) =>
   checks.flatMap((c) => [`- ${c.passed ? "Passed" : "FAILED"}: ${c.name}`, ...c.details.map((d) => `  - ${d}`)]);
 const failedNames = (checks) => checks.filter((c) => !c.passed).map((c) => c.name);
+// The piece's length as a reader meets it: the words above the Sources list
+// (the daily brief's length target does not count that list).
+const wordsOf = (markdown) => markdown.split(/^## Sources\s*$/m)[0].split(/\s+/).filter(Boolean).length;
 // results.json keeps the latest run of each case, and "spent", the estimated
 // cost of every run so far. A case run again replaces its row, so the total
 // is kept on its own and only grows.
@@ -255,8 +258,9 @@ try {
 const searches = piece.usage.reduce((n, u) => n + (u.server_tool_use?.web_search_requests ?? 0), 0);
 const pages = piece.usage.reduce((n, u) => n + (u.server_tool_use?.web_fetch_requests ?? 0), 0);
 const failed = failedNames(piece.checks);
+const words = wordsOf(piece.markdown);
 console.log(
-  `${piece.seconds.toFixed(0)} s, ${piece.usage.length} requests, ${searches} searches, ${pages} pages, ` +
+  `${words.toLocaleString("en-US")} words, ${piece.seconds.toFixed(0)} s, ${piece.usage.length} requests, ${searches} searches, ${pages} pages, ` +
     `$${piece.cost.toFixed(4)}, stop: ${piece.stopReason}, served by ${piece.servedBy}, ok: ${piece.ok}` +
     `${piece.searchFailed ? ", searches brought back nothing" : ""}${piece.error ? `, ${piece.error}` : ""}`,
 );
@@ -277,6 +281,7 @@ const row = {
   date: TODAY,
   file,
   ok: piece.ok,
+  words,
   error: piece.error,
   stopReason: piece.stopReason,
   servedBy: piece.servedBy,
