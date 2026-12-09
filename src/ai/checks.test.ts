@@ -1,0 +1,178 @@
+// Tests for the quality checks. Run with `npm test`.
+//
+// One small made-up daily brief passes every check. Each test breaks one thing
+// in it and expects exactly that check to notice. The sources are made up too,
+// so no real company is named here.
+
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { checkPiece } from "./checks.ts";
+import type { Check, SourceText } from "./checks.ts";
+import { PIECES } from "./pieces.ts";
+
+const OFFICIAL_URL = "https://www.sec.gov/Archives/edgar/data/1/000000000126000001/release.htm";
+const NEWS_URL = "https://news.example.com/2026/12/story";
+
+const NOTE =
+  "AI-written research, not financial advice. Facts may be wrong or out of date, so check the linked sources.";
+
+// The official source writes its table the way the SEC's pages read as text
+// ("$ 115,844" in millions, "73.6 %"), with straight quotes in one sentence
+// and a curly apostrophe in another.
+const SOURCES: SourceText[] = [
+  {
+    title: "Quarterly results release",
+    url: OFFICIAL_URL,
+    official: true,
+    text: [
+      "Revenue $ 115,844",
+      "Gross margin 73.6 %",
+      '"Demand for our systems is broader than it\'s ever been," said the chief executive.',
+      "The board’s review is complete.",
+    ].join("\n"),
+  },
+  {
+    title: "A news story",
+    url: NEWS_URL,
+    official: false,
+    text: "Supply remains tight for the coming year, the story said.",
+  },
+];
+
+const WHATS_NEW = [
+  "## What's new",
+  `- [Confirmed] Revenue was $115.8 billion in the quarter ([release](${OFFICIAL_URL})).`,
+  // Curly quotes and a curly apostrophe here; the source has straight ones.
+  `- [Confirmed] The chief executive said “Demand for our systems is broader than it’s ever been” ([release](${OFFICIAL_URL})).`,
+  // Straight quotes here; the source has a curly apostrophe.
+  `- [Confirmed] The company said "The board's review is complete" ([release](${OFFICIAL_URL})).`,
+];
+
+const FULL = [
+  "# Revenue reached a record in the quarter",
+  "",
+  "What matters most: revenue reached a record.",
+  "Tone of the news: Mostly positive",
+  "",
+  ...WHATS_NEW,
+  "",
+  "## What it means for the business",
+  `- [Confirmed] Gross margin was 73.6% ([release](${OFFICIAL_URL})).`,
+  "",
+  "## How each side reads it",
+  `- [Opinion] One outlet called the quarter strong ([story](${NEWS_URL})).`,
+  "",
+  "## Numbers in context",
+  "- Revenue was higher than a year ago.",
+  "",
+  "## Where sources disagree",
+  "- No disagreement found.",
+  "",
+  "## What is still unknown",
+  "- How supply develops next year.",
+  "",
+  "## What to watch next",
+  "- The next quarterly report.",
+  "",
+  "## Sources",
+  `- [Quarterly results release](${OFFICIAL_URL})`,
+  `- [A news story](${NEWS_URL})`,
+  "",
+  NOTE,
+];
+
+const QUIET = [
+  "# A quiet day",
+  "",
+  "What matters most: nothing new of note.",
+  "Tone of the news: Quiet",
+  "",
+  "## What's new",
+  "- Nothing new was filed.",
+  "",
+  "## What to watch next",
+  "- The next quarterly report.",
+  "",
+  "## Sources",
+  `- [Quarterly results release](${OFFICIAL_URL})`,
+  "",
+  NOTE,
+];
+
+const run = (lines: string[]) => checkPiece(lines.join("\n"), PIECES.daily, SOURCES);
+const find = (checks: Check[], name: Check["name"]) => {
+  const check = checks.find((c) => c.name === name);
+  assert.ok(check, `no ${name} check`);
+  return check;
+};
+// The full brief with one line inserted just before "## Sources".
+const withLine = (line: string) => {
+  const at = FULL.indexOf("## Sources");
+  return [...FULL.slice(0, at), line, "", ...FULL.slice(at)];
+};
+
+test("a complete piece passes every check", () => {
+  const checks = run(FULL);
+  assert.deepEqual(
+    checks.map((c) => c.name),
+    ["headings", "ai-note", "avoid", "quotes", "figures"],
+  );
+  for (const check of checks) {
+    assert.equal(check.passed, true, `${check.name} failed: ${check.details.join("; ")}`);
+  }
+});
+
+test("a missing heading is named", () => {
+  const headings = find(run(FULL.filter((l) => l !== "## Numbers in context")), "headings");
+  assert.equal(headings.passed, false);
+  assert.ok(headings.details.some((d) => d.includes("Numbers in context")));
+});
+
+test("a quiet day needs only the quiet headings", () => {
+  assert.equal(find(run(QUIET), "headings").passed, true);
+});
+
+test("a tone outside the list fails", () => {
+  const lines = FULL.map((l) => (l.startsWith("Tone of the news:") ? "Tone of the news: Bullish" : l));
+  const headings = find(run(lines), "headings");
+  assert.equal(headings.passed, false);
+  assert.ok(headings.details.some((d) => d.includes("Bullish")));
+});
+
+test("an em dash or a verdict is caught", () => {
+  assert.equal(find(run(withLine("- Revenue rose — fast.")), "avoid").passed, false);
+  const verdict = find(run(withLine("- We recommend buying the stock.")), "avoid");
+  assert.equal(verdict.passed, false);
+  assert.ok(verdict.details.some((d) => d.includes("We recommend")));
+});
+
+test("a changed word in an official quote fails", () => {
+  const lines = FULL.map((l) => l.replace("is broader than", "is wider than"));
+  const quotes = find(run(lines), "quotes");
+  assert.equal(quotes.passed, false);
+  assert.ok(quotes.details.some((d) => d.includes("is wider than")));
+});
+
+test("a media quote is listed, not failed", () => {
+  const quotes = find(
+    run(withLine(`- [Reported] An outlet wrote "supply stays tight into next year" ([story](${NEWS_URL})).`)),
+    "quotes",
+  );
+  assert.equal(quotes.passed, true);
+  assert.ok(quotes.details.some((d) => d.startsWith("not checked:") && d.includes("supply stays tight")));
+});
+
+test("a confirmed figure missing from the sources fails unless calculated", () => {
+  const missing = find(run(withLine(`- [Confirmed] The margin was 99.9% ([release](${OFFICIAL_URL})).`)), "figures");
+  assert.equal(missing.passed, false);
+  assert.ok(missing.details.some((d) => d.includes("99.9%")));
+  const calculated = find(
+    run(withLine(`- [Confirmed] The margin was 99.9% (calculated) ([release](${OFFICIAL_URL})).`)),
+    "figures",
+  );
+  assert.equal(calculated.passed, true);
+});
+
+test("the AI note must be the last line", () => {
+  assert.equal(find(run([...FULL, "", "Thanks for reading."]), "ai-note").passed, false);
+});
