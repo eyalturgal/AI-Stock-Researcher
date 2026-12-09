@@ -144,14 +144,37 @@ function amountsIn(line: string): Amount[] {
   return found;
 }
 
-type SourceNumber = { value: number; percent: boolean };
+// percent: a % sign follows it. billion, million: that word (or bn, B, mn, M)
+// follows it. dollar: a $ sign comes before it. decimal: it has a decimal point.
+// grouped: written with thousands commas, as tables in millions are (115,844),
+// which years and note numbers are not.
+type SourceNumber = {
+  value: number;
+  percent: boolean;
+  billion: boolean;
+  million: boolean;
+  dollar: boolean;
+  decimal: boolean;
+  grouped: boolean;
+};
 
-// Every number in the official sources, and whether a % sign follows it.
+// Every number in the official sources, with its unit.
 function numbersIn(official: readonly SourceText[]): SourceNumber[] {
   const numbers: SourceNumber[] = [];
   for (const source of official) {
-    for (const m of source.text.matchAll(/(\d[\d,]*(?:\.\d+)?)(\s?(?:%|percent\b))?/gi)) {
-      numbers.push({ value: Number(m[1].replace(/,/g, "")), percent: Boolean(m[2]) });
+    const pattern =
+      /(\$\s*)?(\d[\d,]*(?:\.\d+)?)(?:(\s?(?:%|percent\b))|(\s?(?:billion\b|bn\b|B\b))|(\s?(?:million\b|mn\b|M\b)))?/gi;
+    for (const m of source.text.matchAll(pattern)) {
+      const [, dollar, digits, percent, billion, million] = m;
+      numbers.push({
+        value: Number(digits.replace(/,/g, "")),
+        percent: Boolean(percent),
+        billion: Boolean(billion),
+        million: Boolean(million),
+        dollar: Boolean(dollar),
+        decimal: digits.includes("."),
+        grouped: digits.includes(","),
+      });
     }
   }
   return numbers;
@@ -159,15 +182,27 @@ function numbersIn(official: readonly SourceText[]): SourceNumber[] {
 
 const rounded = (value: number, decimals: number) => Math.round(value * 10 ** decimals);
 
-// An amount is found when a source has the same number, or the same amount
-// written in millions or thousands ($115.8 billion and 115,844 million).
+// An amount is found when a source has the same number in the same unit, or
+// the same amount in a table written in millions or thousands ($115.8 billion
+// and 115,844). Units must agree: a percentage never matches a dollar amount.
+// A billion amount matches the same number when the source says billion, or
+// when it reads like a table figure in billions ("$96.2", "$ 518", "7.9"); a
+// bare whole number such as "Note 7" does not count. It matches a figure in
+// millions or thousands only when that one is written with thousands commas or
+// says million, so the year 2026 never confirms $2 billion.
 function isFound(amount: Amount, numbers: readonly SourceNumber[]): boolean {
   const same = (n: number) => rounded(n, amount.decimals) === rounded(amount.value, amount.decimals);
   return numbers.some((n) => {
     if (amount.unit === "percent") return n.percent && n.value === amount.value;
+    if (n.percent) return false;
+    if (amount.unit === "billion") {
+      const tableFigure = !n.million && (n.billion || n.dollar || n.decimal);
+      if (tableFigure && n.value === amount.value) return true;
+      return (n.grouped || n.million) && (same(n.value / 1_000) || same(n.value / 1_000_000));
+    }
+    if (n.billion) return false;
     if (n.value === amount.value) return true;
-    if (amount.unit === "billion") return same(n.value / 1_000) || same(n.value / 1_000_000);
-    if (amount.unit === "million") return same(n.value / 1_000);
+    if (amount.unit === "million") return n.grouped && same(n.value / 1_000);
     return false;
   });
 }

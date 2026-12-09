@@ -50,7 +50,7 @@ export const AVOID: readonly { pattern: RegExp; reason: string }[] = [
     reason: 'advice on what an investor should do, such as "investors should" or "you may want to"',
   },
   {
-    pattern: /\bprice targets?\b/i,
+    pattern: /\b(?:price targets?|target prices?|price objectives?)\b/i,
     reason: "a price target, your own or an analyst's",
   },
   {

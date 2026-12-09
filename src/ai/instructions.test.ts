@@ -104,6 +104,8 @@ test("the avoid-list catches what it must", () => {
     "We recommend buying the stock",
     "Investors should sell",
     "Our price target is $200",
+    "The consensus target price is $250",
+    "a price objective of $300",
     "a good entry point",
   ]) {
     assert.ok(caught(text), `not caught: ${text}`);
@@ -115,6 +117,7 @@ test("the avoid-list leaves plain finance alone", () => {
     "share buybacks rose",
     "insiders sold shares",
     "the company's revenue target",
+    "a target for gross margin",
   ]) {
     assert.ok(!caught(text), `caught by mistake: ${text}`);
   }

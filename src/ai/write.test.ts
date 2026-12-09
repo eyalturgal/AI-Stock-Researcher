@@ -224,6 +224,15 @@ test("a piece cut off at the token limit comes back not ok", async () => {
   assert.match(piece.error ?? "", /max_tokens/);
 });
 
+test("a turn still paused after 5 requests comes back not ok", async () => {
+  const paused = () => answer("pause_turn", [...search("s", 2), text("Searching some more.")]);
+  const { client, seen } = stub([paused(), paused(), paused(), paused(), paused()]);
+  const piece = await writePiece(client, input());
+  assert.equal(seen.length, 5);
+  assert.equal(piece.ok, false);
+  assert.match(piece.error ?? "", /pause_turn/);
+});
+
 test("a reached spend limit stops with a plain message", async () => {
   const { client, seen } = stub([
     apiError(400, {

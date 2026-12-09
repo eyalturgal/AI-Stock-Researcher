@@ -180,6 +180,43 @@ test("a confirmed figure missing from the sources fails unless calculated", () =
   assert.equal(calculated.passed, true);
 });
 
+test("a figure only matches a source number with the same unit", () => {
+  // Traps from the final review: a note number, a year and a percentage that
+  // share digits with wrong billion figures.
+  const sources: SourceText[] = [
+    {
+      title: "Quarterly results release",
+      url: OFFICIAL_URL,
+      official: true,
+      // The last lines are SEC tables in billions as they read as text: plain
+      // numbers, with "in billions" only in the table's heading.
+      text: [
+        "See Note 7.",
+        "Fiscal 2026",
+        "Operating margin 46.7 %",
+        "Revenue $ 115,844",
+        "Cash of $2.4 billion",
+        "Revenue\n$115.8\n$96.2\n$57.0",
+        "Graphics\n9.8\n7.9\n6.1",
+        "Total\n$\n518",
+      ].join("\n"),
+    },
+  ];
+  // Whether the check reports this amount (the rest of the made-up piece has
+  // figures this source does not hold, so only this amount's line counts).
+  const flagged = (amount: string) =>
+    find(
+      checkPiece(withLine(`- [Confirmed] The figure was ${amount} ([release](${OFFICIAL_URL})).`).join("\n"), PIECES.daily, sources),
+      "figures",
+    ).details.some((d) => d.endsWith(`: ${amount} is not in an official source`));
+  for (const wrong of ["$7 billion", "$2 billion", "$2.03 billion", "$46.7 billion"]) {
+    assert.equal(flagged(wrong), true, `${wrong} should not match`);
+  }
+  for (const right of ["$115.8 billion", "$115.8B", "$115,844 million", "$2.4 billion", "46.7%", "$96.2B", "$7.9B", "$518 billion"]) {
+    assert.equal(flagged(right), false, `${right} should match`);
+  }
+});
+
 test("a calculation marker that shows its working counts as calculated", () => {
   for (const marker of [
     "(calculated: 1 ÷ 2)",

@@ -185,6 +185,9 @@ export async function writePiece(client: ClaudeClient, input: WriteInput): Promi
     error = `The answer had no text (stop reason: ${stopReason}).`;
   } else if (stopReason === "max_tokens") {
     error = "The piece was cut off at its length limit (stop reason: max_tokens).";
+  } else if (stopReason !== "end_turn") {
+    // Still paused after the last continuation, or any other unfinished stop.
+    error = `The piece was not finished (stop reason: ${stopReason}).`;
   }
 
   return {
