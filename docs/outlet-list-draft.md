@@ -1,4 +1,6 @@
-# Outlet list for web search (draft for Eyal, 2026-12-09)
+# Outlet list for web search (approved by Eyal, 2026-12-09)
+
+**Status:** approved by Eyal on 2026-12-09, with Investing.com and the Motley Fool dropped. It gets built into the writer in 5.5.
 
 **What this is for.** The real AI cases showed that telling the AI to "prefer established outlets" barely changes what it cites: it uses whatever web search hands back, including sites that only repeat other outlets (Binance Square, BigGo Finance, TLDR Daily News). Claude's web search can be limited to a list of websites (`allowed_domains`). From 5.5 on, every AI piece would search only the sites below. The company's own documents and the SEC's are handed to the AI directly, so they do not depend on this list.
 
@@ -6,7 +8,7 @@
 
 **Tested 2026-12-09.** Every site below was accepted by Anthropic's API for this use (a test request on the smallest model, no search run, a fraction of a cent).
 
-## The list (59 sites)
+## The list (63 sites)
 
 ### Official (18)
 The SEC, the tracked company and its seven peers, and the US government bodies that come up in its news. In the code, the company and peer websites will come from `src/config/stock.ts`, the only file allowed to name a company.
@@ -73,13 +75,11 @@ The SEC, the tracked company and its seven peers, and the US government bodies t
 | trendforce.com | Memory and chip market research |
 | counterpointresearch.com | Chip and device market research |
 
-## Your call (6)
-These are accepted by the API, but they are opinion or aggregator sites. Each would add some coverage and some noise.
+### Opinion and data sites, kept by Eyal (4)
+Opinion or aggregator sites that add coverage and some noise. Eyal kept these four and dropped Investing.com and the Motley Fool (2026-12-09).
 
 | Site | For | Against |
 |---|---|---|
-| investing.com | Fast market news | Much of it repeats other outlets |
-| fool.com | Widely read analysis | Opinion pieces that promote stocks |
 | seekingalpha.com | Many views, its own news desk | Most articles are by outside contributors |
 | stockanalysis.com | Consensus figures, data | A data site, not a newsroom |
 | gurufocus.com | Data, insider trades | Mostly automated articles |
@@ -91,6 +91,8 @@ The API refused these 20 sites for this use: they block Anthropic's web crawler.
 Reuters, AP, the Wall Street Journal, the Financial Times, Barron's, MarketWatch, Investor's Business Daily, the New York Times, the Los Angeles Times, USA Today, the BBC, the Guardian, the Economist, the Atlantic, Business Insider, Politico, The Verge, Ars Technica, Wired, ZDNet.
 
 ## Left out on purpose
+Dropped by Eyal (2026-12-09): investing.com (much of it repeats other outlets) and fool.com (opinion pieces that promote stocks).
+
 Sites the sample pieces cited that the list keeps out: Binance Square, BigGo Finance, Finexus, TLDR Daily News, ByteWire, Archyde, Blofin, AI Stock Wire, Trending Topics, investingLive, i10x, shattered.io, casrai.org, Techi, Diplomacy and Law, ChipDispatch, and MarketScreener (it reprints company releases, which the AI should take from the company itself).
 
 ## Trade-offs
