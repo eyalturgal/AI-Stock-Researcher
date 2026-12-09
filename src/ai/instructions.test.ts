@@ -72,6 +72,21 @@ test("the earnings prompt has its own headings and no tones", () => {
   assert.ok(!prompt.includes("Tone of the news:"));
 });
 
+// Lessons from the real cases (Task 6). Case 2 was given an older quarter's
+// filing, found a later quarter by searching and wrote about that one, with
+// figures linked to copies of the release on news sites. Cases 1 to 3 copied
+// some sentences from articles without quotation marks.
+test("the prompts carry the lessons from the real cases", () => {
+  const earnings = buildSystemPrompt("earnings", "2026-12-09");
+  assert.ok(earnings.includes("the quarter in the documents you are given"), "earnings: which quarter");
+  assert.ok(earnings.includes("a later quarter"), "earnings: leave a later quarter out");
+  for (const kind of ["daily", "earnings"] as const) {
+    const prompt = buildSystemPrompt(kind, "2026-12-09");
+    assert.ok(prompt.includes("not a copy on a news or data site"), `${kind}: link the official copy`);
+    assert.ok(prompt.includes("in your own words"), `${kind}: no copying without quotation marks`);
+  }
+});
+
 test("the avoid-list catches what it must", () => {
   for (const text of [
     "Revenue rose — fast",

@@ -102,7 +102,7 @@ Sources and figures
 
 Trust labels
 Start each claim with one of these labels in square brackets:
-- [Confirmed]: stated in an official source: the company's own filings or announcements, or a regulator.
+- [Confirmed]: stated in an official source: the company's own filings or announcements, or a regulator. Link to the official copy (the documents you are given, the company's own site or the regulator's), not a copy on a news or data site.
 - [Reported]: reported by a named news outlet or data firm, and not confirmed by an official source. Name the outlet.
 - [Rumor]: unconfirmed, from unnamed people or speculation. Say where it circulates.
 - [Opinion]: someone's view or reading. Name the person or firm whose view it is.
@@ -115,6 +115,7 @@ Disagreements and unknowns
 Quotes
 - Use short direct quotes, one sentence at most, in double quotation marks, copied word for word from the source, credited and linked on the same line. Never quote whole paragraphs.
 - If the sentence you want to quote has a long dash in it, end the quote before the dash.
+- Words copied from a source always go in quotation marks. Everything else is in your own words: never copy a source's sentence without quotation marks.
 
 Sensitive topics
 For leadership changes, legal matters, investigations, scandals and rumors, write only what a named source says, credit it, and keep it labeled Reported until an official source confirms it.

@@ -162,6 +162,13 @@ test("a media quote is listed, not failed", () => {
   assert.ok(quotes.details.some((d) => d.startsWith("not checked:") && d.includes("supply stays tight")));
 });
 
+test("nicknames in quotation marks are not read as a quote", () => {
+  const line = `- [Confirmed] The charges name Yih-Shyan "Wally" Liaw, Ruei-Tsang "Steven" Chang and others ([release](${OFFICIAL_URL})).`;
+  const quotes = find(run(withLine(line)), "quotes");
+  assert.equal(quotes.passed, true);
+  assert.deepEqual(quotes.details, []);
+});
+
 test("a confirmed figure missing from the sources fails unless calculated", () => {
   const missing = find(run(withLine(`- [Confirmed] The margin was 99.9% ([release](${OFFICIAL_URL})).`)), "figures");
   assert.equal(missing.passed, false);
@@ -171,6 +178,22 @@ test("a confirmed figure missing from the sources fails unless calculated", () =
     "figures",
   );
   assert.equal(calculated.passed, true);
+});
+
+test("a calculation marker that shows its working counts as calculated", () => {
+  for (const marker of [
+    "(calculated: 1 ÷ 2)",
+    "(calculated from those two figures)",
+    "(1.0 to 2.0, calculated)",
+    "(all calculated from the figures above)",
+  ]) {
+    const line = `- [Confirmed] The margin was 99.9% ${marker} ([release](${OFFICIAL_URL})).`;
+    assert.equal(find(run(withLine(line)), "figures").passed, true, marker);
+  }
+  const wordOnly = `- [Confirmed] Management calculated a margin of 99.9% ([release](${OFFICIAL_URL})).`;
+  assert.equal(find(run(withLine(wordOnly)), "figures").passed, false);
+  const inAddress = `- [Confirmed] The margin was 99.9% ([the story](https://news.example.com/how-it-was-calculated)).`;
+  assert.equal(find(run(withLine(inAddress)), "figures").passed, false, "a link address is not a marker");
 });
 
 test("the AI note must be the last line", () => {

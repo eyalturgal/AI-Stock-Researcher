@@ -97,15 +97,18 @@ function checkAvoid(lines: string[]): Check {
   return result("avoid", failures);
 }
 
-// quotes: every double-quoted passage of 12 or more characters. Found in an
-// official source: passes. Not found, on a line linking an official source:
-// fails. Anything else (a quote from a news site) is listed, not failed.
+// quotes: every double-quoted passage of 12 or more characters (an opening
+// quote mark is not followed by a space, and a closing one is not preceded by
+// one, so the gap between two nicknames in quotes is not read as a quote).
+// Found in an official source: passes. Not found, on a line linking an
+// official source: fails. Anything else (a quote from a news site) is listed,
+// not failed.
 function checkQuotes(lines: string[], official: readonly SourceText[]): Check {
   const failures: string[] = [];
   const notes: string[] = [];
   const texts = official.map((s) => normalize(s.text));
   for (const line of lines) {
-    for (const match of line.matchAll(/["“”]([^"“”\n]{12,}?)["“”]/g)) {
+    for (const match of line.matchAll(/["“”](?=\S)([^"“”\n]{12,}?)(?<=\S)["“”]/g)) {
       const quote = match[1];
       // A comma or full stop just inside the closing quote mark is how English
       // punctuates a quote, so it does not count against the source's wording.
@@ -121,10 +124,13 @@ function checkQuotes(lines: string[], official: readonly SourceText[]): Check {
 
 type Amount = { text: string; value: number; decimals: number; unit: "percent" | "billion" | "million" | "none" };
 
+// A line as a reader sees it: link addresses removed, so "%20" in an address
+// is not an amount and a word in an address is not a marker.
+const visibleText = (line: string) => line.replace(/\]\([^)]*\)/g, "]");
+
 // The amounts on a line: numbers with %, billion or million, and $ amounts.
-// Link addresses are removed first, so "%20" in an address is not an amount.
 function amountsIn(line: string): Amount[] {
-  const visible = line.replace(/\]\([^)]*\)/g, "]");
+  const visible = visibleText(line);
   const found: Amount[] = [];
   const pattern =
     /(\$\s?)?(\d[\d,]*(?:\.\d+)?)(?:\s?(%|percent\b)|\s?(billion\b|bn\b|B\b)|\s?(million\b|mn\b|M\b))?/gi;
@@ -166,13 +172,18 @@ function isFound(amount: Amount, numbers: readonly SourceNumber[]): boolean {
   });
 }
 
-// figures: on each line marked Confirmed and not marked (calculated), every
+// A line that marks a figure as calculated: the word "calculated" inside
+// brackets, as in "(calculated)", "(calculated: a ÷ b)", "(x to y, calculated)"
+// or "(all calculated from the figures above)". The bare word alone does not count.
+const CALCULATED = /\([^()]*\bcalculated\b[^()]*\)/i;
+
+// figures: on each line marked Confirmed and not marked as calculated, every
 // amount appears in an official source.
 function checkFigures(lines: string[], official: readonly SourceText[]): Check {
   const failures: string[] = [];
   const numbers = numbersIn(official);
   lines.forEach((line, i) => {
-    if (!line.includes("Confirmed") || line.includes("(calculated)")) return;
+    if (!line.includes("Confirmed") || CALCULATED.test(visibleText(line))) return;
     for (const amount of amountsIn(line)) {
       if (!isFound(amount, numbers)) failures.push(`line ${i + 1}: ${amount.text} is not in an official source`);
     }

@@ -84,7 +84,7 @@ const earnings: PieceSpec = {
   usesWebSearch: true,
   maxTokens: 32000,
   instructions: [
-    "This is the earnings brief: the company's most recent quarterly results.",
+    "This is the earnings brief: the company's results for the quarter in the documents you are given. Write about that quarter only. If web search turns up a later quarter's results, leave them out.",
     "",
     "How to write it:",
     "- Use the figures and comparison periods the company's documents use (the same quarter a year ago, the last quarter, the year to date). Copy each figure as the documents give it.",
