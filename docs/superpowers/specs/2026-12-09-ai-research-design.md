@@ -1,6 +1,6 @@
 # AI research suite: design
 
-Date: 2026-12-09. Status: waiting for Eyal's approval.
+Date: 2026-12-09. Status: approved by Eyal on 2026-12-09.
 Roadmap: Phase 5, from 5.3 (the instruction set) onward. This design replaces the separate pieces listed in 5.5 to 5.9.
 
 ## Why
@@ -200,6 +200,6 @@ The exact wording of the instructions (tested), the table layouts, the provider 
 - Heavy pieces move to GitHub Actions only if they don't fit in Vercel's 300 seconds.
 - If no free provider passes the terms check, you choose between a paid plan and prices as reported.
 
-## Open question for Eyal
+## Who sees the site (answered by Eyal, 2026-12-09)
 
-For the portfolio: will anyone besides Eyal see the live site, such as a recruiter given access? Personal-use data terms usually forbid showing the data to others. If the site will be shown, the data provider has to allow that, or shared views leave out its data. A screenshot or a video of the site is a different case from access to the live site.
+Only Eyal. Sometimes friends see it on his own laptop or PC. Nobody else gets access or a login, and nothing is sold or offered as a service. So the data provider's terms must allow personal use that others may sometimes see on the owner's screen. The terms check looks for wording on this in each provider's terms (for example "display to third parties" or "for your own use only") and flags any that rule it out.
