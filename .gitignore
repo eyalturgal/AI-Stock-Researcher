@@ -42,3 +42,6 @@ next-env.d.ts
 
 # AI cost test outputs: they quote news articles, and this repo is public
 /ai-cost-test-output/
+
+# AI sample pieces (scripts/ai-sample.mjs): they quote news articles, and this repo is public
+/ai-samples/

@@ -7,9 +7,11 @@
     "build": "npm run db:migrate && next build",
     "start": "next start",
     "lint": "eslint",
+    "test": "node --test --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON \"src/**/*.test.ts\"",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node scripts/migrate.mjs",
-    "ai:cost-test": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-cost-test.mjs"
+    "ai:cost-test": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-cost-test.mjs",
+    "ai:sample": "node --disable-warning=ExperimentalWarning --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/ai-sample.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.8.0",
