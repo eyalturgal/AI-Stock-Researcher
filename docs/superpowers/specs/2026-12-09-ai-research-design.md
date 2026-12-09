@@ -188,7 +188,7 @@ The roadmap's Phase 5 sub-steps get rewritten to this order once the design is a
 
 The exact wording of the instructions (tested), the table layouts, the provider (from the terms check, with Eyal approving its address for Claude's workspace), how each piece's page looks (checked with Eyal in both themes), and the per-piece tuning of effort and search caps.
 
-## Calls made in this design (Eyal to confirm)
+## Calls made in this design (confirmed by Eyal, 2026-12-09)
 
 - The daily digest folds into the daily brief; the old "research papers" fold into the weekly briefs.
 - The DCF shows cases and a reverse DCF, without a single "fair value" or a probability-weighted blend.
