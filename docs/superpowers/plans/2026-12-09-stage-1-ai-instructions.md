@@ -67,7 +67,7 @@
   - 5.11 Security and error check
 
   Carry the useful notes over: the cost test's lessons about how briefs run belong under 5.6. Reword Phase 5's "Done when" to match the new pieces.
-- [ ] **Step 2: Add decision log rows dated 2026-12-09:** the suite design (link), the calls Eyal confirmed, and who sees the site.
+- [ ] **Step 2: Check the decision log rows dated 2026-12-09 are there.** They were added at the handover: the suite design, the data approach, the order, the calls Eyal confirmed, who sees the site, the budget, and the way of building.
 - [ ] **Step 3: Verify.** `grep -c "^- \[ \] 5\." ROADMAP.md` prints `9`, and `git diff -U0 | grep '^+' | grep -c '—'` prints `0`.
 - [ ] **Step 4: Commit:** `git commit -am "Roadmap: Phase 5 follows the approved AI research design"`
 
