@@ -23,19 +23,9 @@ import {
   type CompanyFacts,
   type Fundamentals,
 } from "@/lib/financials";
-import {
-  buildFilings,
-  filingFolder,
-  type Filing,
-  type SecSubmissions,
-} from "@/lib/filings";
-import {
-  parseAttachmentTable,
-  subjectFromForeignReport,
-  titleFromAttachment,
-  UNTITLED_ATTACHMENT,
-  type FilingDetails,
-} from "@/lib/documents";
+import { buildFilings, type Filing, type SecSubmissions } from "@/lib/filings";
+import type { FilingDetails } from "@/lib/documents";
+import { readFilingDetails } from "@/lib/filing-details";
 import { loadFilingDetails, saveFilingDetails } from "@/db/store";
 
 export type { FilingDetails };
@@ -254,29 +244,10 @@ export async function getFilingDetails(filing: {
     return stored;
   }
 
-  const folder = filingFolder(filing.cik, filing.id);
   try {
-    const index = await secFetchText(`${folder}/${filing.id}-index.htm`, 200_000);
-    // At most two attachments per filing keeps the page short.
-    const refs = parseAttachmentTable(index).slice(0, 2);
-    const attachments = await Promise.all(
-      refs.map(async (ref) => {
-        const url = `${folder}/${ref.document}`;
-        const head = await secFetchText(url, 32_000);
-        return { title: titleFromAttachment(head) ?? UNTITLED_ATTACHMENT, url };
-      }),
-    );
-
-    let subject: string | null = null;
-    if (filing.titleFromDocument) {
-      const head = await secFetchText(`${folder}/${filing.primaryDocument}`, 48_000);
-      const firstTitle = attachments[0]?.title;
-      subject =
-        subjectFromForeignReport(head) ??
-        (firstTitle && firstTitle !== UNTITLED_ATTACHMENT ? firstTitle : null);
-    }
-
-    const details = { subject, attachments };
+    // What to read and how much is decided in src/lib/filing-details.ts,
+    // which the collector shares.
+    const details = await readFilingDetails(filing, secFetchText);
     await saveFilingDetails(filing.id, filing.cik, details);
     cacheLife("max");
     return details;
