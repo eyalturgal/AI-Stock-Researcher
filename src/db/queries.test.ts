@@ -145,3 +145,19 @@ test("upsertAnnouncements updates a changed title", { skip }, async () => {
   assert.equal(stored.length, 1);
   assert.equal(stored[0].title, "Changed title");
 });
+
+test("upsertAnnouncements keeps one row when the feed lists a link twice", { skip }, async () => {
+  const item = {
+    id: "https://example.com/test-twice",
+    kind: "Blog post" as const,
+    title: "Listed twice",
+    url: "https://example.com/test-twice",
+    publishedAt: "2026-12-02T12:00:00.000Z",
+    publishedOn: "2026-12-02",
+    summary: "The same post in two places.",
+  };
+  await upsertAnnouncements(db!, CIK, [item, { ...item }]);
+  const stored = await selectAnnouncements(db!, CIK, 10);
+  assert.equal(stored.length, 1);
+  assert.equal(stored[0].title, "Listed twice");
+});

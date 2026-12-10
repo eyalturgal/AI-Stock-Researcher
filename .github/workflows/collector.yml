@@ -19,9 +19,10 @@
 # workflow while it runs and hides them in the logs. Until both exist, each
 # run stops with a note and nothing else happens.
 #
-# If a run fails, it opens a "Collector failed" issue (or adds to the open
-# one), and GitHub emails Eyal. The log and the issue show counts and
-# problems only: the repository and its logs are public.
+# If a run fails, or is stopped by the 10-minute limit, it opens a
+# "Collector failed" issue (or adds to the open one), and GitHub emails
+# Eyal. The log and the issue show counts and problems only: the repository
+# and its logs are public.
 
 name: Collector
 
@@ -83,7 +84,9 @@ jobs:
           npm run collect 2>&1 | tee collect-result.txt
 
       - name: Open an issue about the failure
-        if: failure()
+        # cancelled() covers a run stopped by the 10-minute limit, which GitHub
+        # counts as cancelled rather than failed.
+        if: failure() || cancelled()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -91,7 +94,8 @@ jobs:
           RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
         run: |
           title="Collector failed"
-          result=$(cat collect-result.txt 2>/dev/null || echo "The run stopped before the collector started. See the run's log.")
+          # An issue holds at most 65,536 characters, so the text is cut well below that.
+          result=$(head -c 60000 collect-result.txt 2>/dev/null || echo "The run stopped before it finished: an error before the collector started, the 10-minute limit, or a cancel. See the run's log.")
           body=$(printf 'A collector run failed:\n\n```\n%s\n```\n\nDetails: %s\n' "$result" "$RUN_URL")
           open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
           if [ -n "$open" ]; then

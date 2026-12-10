@@ -41,13 +41,21 @@ export async function insertFilingDetails(
 // ---------- Newsroom history ----------
 
 // Add new feed items, and refresh ones seen before in case the company
-// edited a title or summary.
+// edited a title or summary. A feed can list the same link twice; Postgres
+// refuses to change one row twice in one statement, so only the first copy
+// of each link is saved.
 export async function upsertAnnouncements(db: Database, cik: string, items: Announcement[]): Promise<void> {
-  if (items.length === 0) return;
+  const seen = new Set<string>();
+  const unique = items.filter((item) => {
+    if (seen.has(item.url)) return false;
+    seen.add(item.url);
+    return true;
+  });
+  if (unique.length === 0) return;
   await db
     .insert(announcements)
     .values(
-      items.map((item) => ({
+      unique.map((item) => ({
         url: item.url,
         cik,
         kind: item.kind,

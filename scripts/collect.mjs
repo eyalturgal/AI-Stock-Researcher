@@ -20,6 +20,7 @@ import { finishRun, startRun } from "../src/db/queries.ts";
 import { createCollectStore } from "../src/db/collect-store.ts";
 import { collect } from "../src/collect/collect.ts";
 import { createFetcher } from "../src/collect/fetcher.ts";
+import { plainError } from "../src/collect/errors.ts";
 import { stockConfig } from "../src/config/stock.ts";
 
 try {
@@ -34,7 +35,15 @@ if (missing.length > 0) {
   process.exit(1);
 }
 
-const pool = new Pool({ connectionString: process.env.DATABASE_URL, max: 2 });
+// Give up on a connection after 10 seconds and on a query after a minute, so
+// a database that does not answer fails the run with a message instead of
+// hanging until GitHub's 10-minute limit.
+const pool = new Pool({
+  connectionString: process.env.DATABASE_URL,
+  max: 2,
+  connectionTimeoutMillis: 10_000,
+  query_timeout: 60_000,
+});
 const db = drizzle({ client: pool, schema });
 
 try {
@@ -84,8 +93,8 @@ try {
     if (errors.length > 0) process.exitCode = 1;
   }
 } catch (error) {
-  // A database problem: say what kind, never the connection details.
-  console.error(`The collector stopped: ${error?.message ?? "unknown error"}`);
+  // A database problem: say what kind, never the connection details or data.
+  console.error(`The collector stopped: ${plainError(error)}`);
   process.exitCode = 1;
 } finally {
   await pool.end();

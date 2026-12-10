@@ -14,6 +14,7 @@ import { buildFilings, filingFolder, type SecSubmissions } from "../lib/filings.
 import { readFilingDetails } from "../lib/filing-details.ts";
 import { parseNewsroomFeed, type Announcement } from "../lib/feed.ts";
 import type { FilingDetails } from "../lib/documents.ts";
+import { plainError } from "./errors.ts";
 import type { Fetcher } from "./fetcher.ts";
 import { INSIDER_FORMS, readFilingTexts } from "./texts.ts";
 import type { CollectCounts, DocumentText, FilingRow } from "./types.ts";
@@ -45,7 +46,8 @@ function daysBefore(now: Date, days: number): string {
   return new Date(now.getTime() - days * 86_400_000).toISOString().slice(0, 10);
 }
 
-const messageOf = (error: unknown) => (error instanceof Error ? error.message : String(error));
+// Messages go to public logs: plainError keeps them short and free of data.
+const messageOf = plainError;
 
 export async function collect(
   deps: { fetcher: Fetcher; store: CollectStore; now: Date },
@@ -118,21 +120,23 @@ export async function collect(
     try {
       const data = await fetcher.json<SecSubmissions>(submissionsUrl(peer.cik));
       const known = await store.knownAccessions(peer.cik);
-      const fresh = buildFilings(data, peer.cik, 200, { newsOnly: true }).filter(
-        (f) => f.filedOn >= peerSince && !known.has(f.id),
-      );
+      const inWindow = buildFilings(data, peer.cik, 200, { newsOnly: true }).filter((f) => f.filedOn >= peerSince);
       counts.peerFilings += await store.insertFilings(
-        fresh.map((f) => ({
-          accession: f.id,
-          cik: peer.cik,
-          form: f.form,
-          title: f.title,
-          filedOn: f.filedOn,
-          url: f.url,
-          primaryDocument: f.primaryDocument,
-        })),
+        inWindow
+          .filter((f) => !known.has(f.id))
+          .map((f) => ({
+            accession: f.id,
+            cik: peer.cik,
+            form: f.form,
+            title: f.title,
+            filedOn: f.filedOn,
+            url: f.url,
+            primaryDocument: f.primaryDocument,
+          })),
       );
-      for (const filing of fresh) {
+      // Every filing in the window, not only new ones: details that failed to
+      // read on an earlier run are read now.
+      for (const filing of inWindow) {
         if (!(filing.hasAttachments || filing.titleFromDocument)) continue;
         if (await store.hasFilingDetails(filing.id)) continue;
         try {

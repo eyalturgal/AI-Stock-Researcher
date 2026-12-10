@@ -231,3 +231,34 @@ test("a feed with no items is a failure", async () => {
   assert.equal(counts.failures, 1);
   assert.ok(errors.includes("The newsroom feed had no items"));
 });
+
+test("a database error is reported briefly, without the data it was saving", async () => {
+  const db = memoryStore();
+  const text = "Acme Reports Record Revenue for the Third Quarter";
+  db.store.saveDocumentTexts = async (_accession, docs) => {
+    const values = docs.map((d) => d.text).join(" ");
+    throw Object.assign(new Error(`Failed query: insert into "document_texts"\nparams: ${values}`), {
+      cause: Object.assign(new Error("could not extend file"), { code: "53100" }),
+    });
+  };
+  const { errors } = await collect({ fetcher: fakeFetcher(pages()).fetcher, store: db.store, now: NOW }, CONFIG);
+  assert.ok(errors.length > 0);
+  for (const message of errors) {
+    assert.ok(!message.includes(text), `document text in: ${message.slice(0, 80)}`);
+    assert.ok(message.length <= 400);
+  }
+  assert.ok(errors.some((m) => m.includes("The database refused a change (53100)")));
+});
+
+test("a peer filing whose details could not be read is read on the next run", async () => {
+  const site = pages();
+  const db = memoryStore();
+  const broken = new Set([`${folder(PEER, P8K)}/${P8K}-index.htm`]);
+  const first = await collect({ fetcher: fakeFetcher(site, broken).fetcher, store: db.store, now: NOW }, CONFIG);
+  assert.equal(first.counts.peerDetails, 1);
+  assert.equal(first.counts.failures, 1);
+  const second = await collect({ fetcher: fakeFetcher(site).fetcher, store: db.store, now: NOW }, CONFIG);
+  assert.equal(second.counts.peerDetails, 1);
+  assert.equal(second.counts.failures, 0);
+  assert.equal(db.details.get(P8K)!.attachments[0].title, "Peer A Reports Results for the Quarter");
+});

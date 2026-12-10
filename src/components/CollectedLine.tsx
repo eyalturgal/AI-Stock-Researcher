@@ -1,9 +1,10 @@
 "use client";
 // One small line on the News tab: when the newsroom history was last
 // collected. Pages are cached for up to 15 minutes, so "how long ago" is
-// worked out here, in the browser, against the time the page was opened.
-// On the server there is no such time, so it shows the date instead, and the
-// browser swaps in "how long ago" as the page comes alive.
+// worked out here, in the browser, from a clock that reads the time when the
+// line appears and again every minute (src/lib/now-store.ts). On the server
+// there is no clock, so it shows the date, and the browser swaps in
+// "how long ago" as the page comes alive.
 //
 // The time itself sits in data-collected-at, where the live-site check
 // (scripts/check-collected.sh) reads it.
@@ -11,17 +12,12 @@
 import { useSyncExternalStore } from "react";
 import { formatDate } from "@/lib/format";
 import { timeAgo } from "@/lib/time-ago";
+import { createNowStore } from "@/lib/now-store";
 
-// When this page was opened in the browser (null on the server).
-const openedAt = typeof window === "undefined" ? null : Date.now();
-const neverChanges = () => () => {};
+const clock = createNowStore();
 
 export function CollectedLine({ collectedAt }: { collectedAt: string }) {
-  const now = useSyncExternalStore(
-    neverChanges,
-    () => openedAt,
-    () => null,
-  );
+  const now = useSyncExternalStore(clock.subscribe, clock.getSnapshot, clock.getServerSnapshot);
   const when =
     now === null ? `on ${formatDate(collectedAt.slice(0, 10))}` : timeAgo(new Date(collectedAt), new Date(now));
 
