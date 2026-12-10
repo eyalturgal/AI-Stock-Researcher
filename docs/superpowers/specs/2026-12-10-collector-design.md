@@ -1,6 +1,6 @@
 # The collector (ROADMAP 5.4): design
 
-Written 2026-12-10 from the conversation with Eyal. Direction approved by Eyal on 2026-12-10 ("looks right, write up the design"). Builds on the AI research design (`docs/superpowers/specs/2026-12-09-ai-research-design.md`, "Data").
+Written 2026-12-10 from the conversation with Eyal. Direction approved by Eyal on 2026-12-10 ("looks right, write up the design"); this document approved by Eyal on 2026-12-10, after a builder check. Builds on the AI research design (`docs/superpowers/specs/2026-12-09-ai-research-design.md`, "Data").
 
 ## What it is, and why
 
