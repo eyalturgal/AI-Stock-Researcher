@@ -4,6 +4,7 @@ import { stockConfig } from "@/config/stock";
 import { SectionHeader } from "@/components/ui/GlassCard";
 import { FilingList, FilingListLoading, IndustryList } from "@/components/Filings";
 import { AnnouncementList } from "@/components/Announcements";
+import { LastCollected } from "@/components/LastCollected";
 import { TradingViewWidget } from "@/components/TradingViewWidget";
 
 // The sections of the News tab, sorted by who is speaking, most reliable
@@ -73,6 +74,9 @@ export function AnnouncementsSection({ limit, moreHref }: SectionProps) {
       </Intro>
       <Suspense fallback={<FilingListLoading count={4} />}>
         <AnnouncementList limit={limit} />
+      </Suspense>
+      <Suspense fallback={null}>
+        <LastCollected />
       </Suspense>
     </section>
   );

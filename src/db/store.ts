@@ -3,15 +3,21 @@
 // Every function here treats the database as optional, the same way the site
 // treats every outside source: if the database is missing or fails, the
 // problem is logged, nothing is returned, and the caller falls back to the
-// live source.
+// live source. The questions themselves live in src/db/queries.ts, which the
+// collector uses too.
 
 // Server only: this file reads private settings or the database. The line
 // below makes the build fail if it is ever pulled into code that runs in
 // the visitor's browser.
 import "server-only";
-import { desc, eq, sql } from "drizzle-orm";
 import { db } from "@/db";
-import { announcements, filingDetails } from "@/db/schema";
+import {
+  insertFilingDetails,
+  lastSuccessfulRun,
+  selectAnnouncements,
+  selectFilingDetails,
+  upsertAnnouncements,
+} from "@/db/queries";
 import type { FilingDetails } from "@/lib/documents";
 import type { Announcement } from "@/lib/feed";
 
@@ -21,13 +27,7 @@ import type { Announcement } from "@/lib/feed";
 export async function loadFilingDetails(accession: string): Promise<FilingDetails | null> {
   if (!db) return null;
   try {
-    const rows = await db
-      .select()
-      .from(filingDetails)
-      .where(eq(filingDetails.accession, accession))
-      .limit(1);
-    if (rows.length === 0) return null;
-    return { subject: rows[0].subject, attachments: rows[0].attachments };
+    return await selectFilingDetails(db, accession);
   } catch (error) {
     console.error("Could not read a filing from the database:", error);
     return null;
@@ -41,11 +41,7 @@ export async function saveFilingDetails(
 ): Promise<void> {
   if (!db) return;
   try {
-    await db
-      .insert(filingDetails)
-      .values({ accession, cik, ...details })
-      // Two page loads can read the same filing at once. Keep the first copy.
-      .onConflictDoNothing();
+    await insertFilingDetails(db, accession, cik, details);
   } catch (error) {
     console.error("Could not store a filing in the database:", error);
   }
@@ -58,26 +54,7 @@ export async function saveFilingDetails(
 export async function saveAnnouncements(cik: string, items: Announcement[]): Promise<void> {
   if (!db || items.length === 0) return;
   try {
-    await db
-      .insert(announcements)
-      .values(
-        items.map((item) => ({
-          url: item.url,
-          cik,
-          kind: item.kind,
-          title: item.title,
-          summary: item.summary,
-          publishedAt: new Date(item.publishedAt),
-        })),
-      )
-      .onConflictDoUpdate({
-        target: announcements.url,
-        set: {
-          kind: sqlExcluded("kind"),
-          title: sqlExcluded("title"),
-          summary: sqlExcluded("summary"),
-        },
-      });
+    await upsertAnnouncements(db, cik, items);
   } catch (error) {
     console.error("Could not store announcements in the database:", error);
   }
@@ -91,30 +68,23 @@ export async function loadAnnouncements(
 ): Promise<Announcement[] | null> {
   if (!db) return null;
   try {
-    const rows = await db
-      .select()
-      .from(announcements)
-      .where(eq(announcements.cik, cik))
-      .orderBy(desc(announcements.publishedAt))
-      .limit(limit);
-    return rows.map((row) => ({
-      id: row.url,
-      kind: row.kind as Announcement["kind"],
-      title: row.title,
-      url: row.url,
-      publishedAt: row.publishedAt.toISOString(),
-      publishedOn: row.publishedAt.toISOString().slice(0, 10),
-      summary: row.summary,
-    }));
+    return await selectAnnouncements(db, cik, limit);
   } catch (error) {
     console.error("Could not read announcements from the database:", error);
     return null;
   }
 }
 
-// In an "insert, or update if it already exists" statement, Postgres calls
-// the row that was about to be inserted "excluded". This picks one of its
-// columns.
-function sqlExcluded(column: string) {
-  return sql.raw(`excluded.${column}`);
+// ---------- The collector ----------
+
+// When the collector last finished a successful run, or null if it never
+// has, or the database is missing or fails.
+export async function loadLastCollected(): Promise<Date | null> {
+  if (!db) return null;
+  try {
+    return await lastSuccessfulRun(db);
+  } catch (error) {
+    console.error("Could not read the collector's runs from the database:", error);
+    return null;
+  }
 }

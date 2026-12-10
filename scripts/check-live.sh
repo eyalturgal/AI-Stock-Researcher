@@ -1,6 +1,8 @@
 #!/usr/bin/env bash
 # Checks the live site: every page answers, sends its security headers and
 # shows real data, not one of the site's "could not be loaded" messages.
+# It also checks that the collector is still saving the newsroom history
+# (scripts/check-collected.sh: no older than 36 hours).
 #
 # Run it yourself:
 #   bash scripts/check-live.sh https://ai-stock-researcher-ten.vercel.app
@@ -54,6 +56,10 @@ check_once() {
   status=$(curl -s -m 30 ${auth[@]+"${auth[@]}"} -o /dev/null -w '%{http_code}' "$site/this-page-does-not-exist")
   if [ "$status" != "404" ]; then
     echo "FAIL a missing page answered $status instead of 404"
+    problems=$((problems + 1))
+  fi
+  # The collector (ROADMAP 5.4) must still be saving the newsroom history.
+  if ! bash "$(dirname "$0")/check-collected.sh" "$site"; then
     problems=$((problems + 1))
   fi
   rm -rf "$dir"

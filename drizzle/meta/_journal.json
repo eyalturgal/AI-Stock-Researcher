@@ -8,6 +8,13 @@
       "when": 1794933810002,
       "tag": "0000_create_filing_details_and_announcements",
       "breakpoints": true
+    },
+    {
+      "idx": 1,
+      "version": "7",
+      "when": 1796908879615,
+      "tag": "0001_create_collector_tables",
+      "breakpoints": true
     }
   ]
 }
