@@ -1,0 +1,101 @@
+# The collector (ROADMAP 5.4). Saves what is new at the SEC and in the
+# company's newsroom feed into the site's database, with no AI, so the
+# history builds up whether or not anyone opens the site. What it does is in
+# scripts/collect.mjs; the design is docs/superpowers/specs/2026-12-10-collector-design.md.
+#
+# How a scheduled workflow works: GitHub lends a fresh computer for each run,
+# runs the steps below on it, then throws the computer away.
+#
+# When: every hour on paper. GitHub runs scheduled jobs when it has room, so
+# in practice this runs a few times a day, often late. That is fine: each run
+# saves everything it missed. It can also be started by hand (Actions tab,
+# Collector, Run workflow). GitHub turns scheduled jobs off after 60 days
+# without any activity in the repository; the Actions tab has a button to
+# turn this one back on.
+#
+# It needs two repository secrets (Settings, Secrets and variables, Actions):
+# DATABASE_URL, the Neon database address, and SEC_USER_AGENT, the site name
+# and contact email the SEC requires. GitHub only hands them to this
+# workflow while it runs and hides them in the logs. Until both exist, each
+# run stops with a note and nothing else happens.
+#
+# If a run fails, it opens a "Collector failed" issue (or adds to the open
+# one), and GitHub emails Eyal. The log and the issue show counts and
+# problems only: the repository and its logs are public.
+
+name: Collector
+
+on:
+  schedule:
+    # Minute 41 of every hour, in UTC. Not minute 0, when GitHub is busiest.
+    - cron: "41 * * * *"
+  workflow_dispatch:
+
+# The collector may only read the code and write issues. Nothing else.
+permissions:
+  contents: read
+  issues: write
+
+# One run at a time. A run started while another is going waits for it.
+concurrency:
+  group: collector
+  cancel-in-progress: false
+
+jobs:
+  collect:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+
+      - name: Check the secrets
+        id: secrets
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          if [ -n "$DATABASE_URL" ] && [ -n "$SEC_USER_AGENT" ]; then
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "The collector is waiting for its two repository secrets, DATABASE_URL and SEC_USER_AGENT (Settings, Secrets and variables, Actions). Nothing to do until then."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - uses: actions/setup-node@v6
+        if: steps.secrets.outputs.ready == 'true'
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install the site's packages
+        if: steps.secrets.outputs.ready == 'true'
+        run: npm ci --no-audit --no-fund
+
+      - name: Collect
+        if: steps.secrets.outputs.ready == 'true'
+        shell: bash
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          SEC_USER_AGENT: ${{ secrets.SEC_USER_AGENT }}
+        run: |
+          set -o pipefail
+          npm run collect 2>&1 | tee collect-result.txt
+
+      - name: Open an issue about the failure
+        if: failure()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          title="Collector failed"
+          result=$(cat collect-result.txt 2>/dev/null || echo "The run stopped before the collector started. See the run's log.")
+          body=$(printf 'A collector run failed:\n\n```\n%s\n```\n\nDetails: %s\n' "$result" "$RUN_URL")
+          open=$(gh issue list --state open --search "\"$title\" in:title" --json number --jq '.[0].number // empty')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body "$body"
+          else
+            gh issue create --title "$title" --body "$body"
+          fi
