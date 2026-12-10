@@ -13,6 +13,7 @@ import "server-only";
 import { db } from "@/db";
 import {
   insertFilingDetails,
+  lastSuccessfulRun,
   selectAnnouncements,
   selectFilingDetails,
   upsertAnnouncements,
@@ -70,6 +71,20 @@ export async function loadAnnouncements(
     return await selectAnnouncements(db, cik, limit);
   } catch (error) {
     console.error("Could not read announcements from the database:", error);
+    return null;
+  }
+}
+
+// ---------- The collector ----------
+
+// When the collector last finished a successful run, or null if it never
+// has, or the database is missing or fails.
+export async function loadLastCollected(): Promise<Date | null> {
+  if (!db) return null;
+  try {
+    return await lastSuccessfulRun(db);
+  } catch (error) {
+    console.error("Could not read the collector's runs from the database:", error);
     return null;
   }
 }

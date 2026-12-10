@@ -124,7 +124,15 @@ function memoryStore() {
       [...filings.values()]
         .filter((f) => f.cik === cik && f.filedOn >= since && !f.textRead && !skip.has(f.form))
         .sort((a, b) => b.filedOn.localeCompare(a.filedOn))
-        .map(({ textRead: _, ...row }) => row),
+        .map((f) => ({
+          accession: f.accession,
+          cik: f.cik,
+          form: f.form,
+          title: f.title,
+          filedOn: f.filedOn,
+          url: f.url,
+          primaryDocument: f.primaryDocument,
+        })),
     saveDocumentTexts: async (accession, docs) => {
       for (const doc of docs) if (!texts.has(doc.url)) texts.set(doc.url, doc);
       filings.get(accession)!.textRead = true;
