@@ -24,11 +24,12 @@ With the collector, the history builds up whether or not anyone opens the site, 
 - Nothing is saved twice; a filing's documents are read from the SEC once.
 - Right before an AI piece is written, the same collecting step runs once, so the AI never reads stale tables.
 - When a run fails, Eyal hears about it (a GitHub issue, which emails him), like the live-site check.
+- When runs quietly stop, Eyal finds out too: the News tab shows how long ago the history was last collected, and the live-site check opens an issue when that is more than 36 hours ago (Eyal's choice, 2026-12-10).
 
 ## Non-goals (for 5.4)
 
 - Prices and the Treasury rate: they join the collector in 5.7.
-- Any AI, and any change to what the pages show. The News tab keeps reading the SEC live; it simply finds a fuller newsroom history in the database.
+- Any AI, and any change to what the pages show, apart from the one "last collected" line on the News tab. The News tab keeps reading the SEC live; it simply finds a fuller newsroom history in the database.
 - Real time. A few runs a day is enough, because the step also runs right before each AI piece.
 
 ## Anti-goals (failure even if it works)
@@ -73,6 +74,13 @@ The first run goes back one year for the company (so the last four quarterly rel
 
 ### When it fails
 The job ends with an error, and a later step opens a "Collector failed" issue, or adds to the open one, exactly as the live-site check does. GitHub emails Eyal. The issue holds the error message only.
+
+### When it stops quietly (Eyal's choice, 2026-12-10)
+A run that never happens raises no error: GitHub can run very late (gaps of up to 26 hours so far), and it turns scheduled jobs off after 60 days without activity in the repository. Filings can be caught up later (the SEC keeps a year), but newsroom items beyond the feed's latest 20 are lost for good, a risk on big event days. So:
+
+- **The News tab shows one line** with the newsroom section, such as "Newsroom history last collected 3 hours ago", from the latest successful run in the run records. Pages are cached for up to 15 minutes, so the "how long ago" is worked out when the page is shown, not when it was built. Without a database, or before the first run, the line is left out. It is checked in both themes.
+- **The live-site check reads that time** from the News page (a machine-readable copy of it in the page) and fails when it is more than 36 hours old, which opens its usual issue. 36 hours sits above the longest gap GitHub has left so far (26 hours).
+- The live check runs on GitHub's schedule too, so a 60-day switch-off stops both; the line on the News tab still shows it. While Eyal works on the site, the repository is never that quiet.
 
 ### Where the code lives
 - `src/collect/`: the collecting logic. It is handed what it needs (a way to fetch from the SEC and the feed, and a way to save) instead of loading the website's modules, so tests can run it with stand-ins and no network, as with the writer (`src/ai/write.ts`).
